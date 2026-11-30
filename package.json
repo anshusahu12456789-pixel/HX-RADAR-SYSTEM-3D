@@ -1,0 +1,45 @@
+
+{
+  "name": "hx-radar-system-3d",
+  "version": "1.0.0",
+  "description": "HX Radar System 3D - Advanced Aerospace Surveillance and Monitoring System",
+  "main": "main.js",
+  "author": "HX Radar System",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "build:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "serialport": "^13.0.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.hxradar.system3d",
+    "productName": "HX RADAR SYSTEM 3D",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "main.js",
+      "preload.js",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
