@@ -1,0 +1,283 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HX RADAR SYSTEM 3D</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#020b06;color:#70ff9a;font-family:Arial,sans-serif}
+header{padding:15px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;border-bottom:1px solid #20d75a;box-shadow:0 0 15px #087b32}
+h1{font-size:22px;text-shadow:0 0 12px #28ff65}
+button,select{background:#092616;color:#70ff9a;border:1px solid #27ed68;padding:10px;border-radius:7px;cursor:pointer}
+button:hover{background:#14552b;box-shadow:0 0 12px #27ed68}
+main{padding:12px;max-width:1500px;margin:auto}
+.panels{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.panel{border:1px solid #159c45;border-radius:12px;padding:10px;background:linear-gradient(145deg,#071b10,#020805);box-shadow:0 0 12px #064c24}
+h2{font-size:15px;text-align:center;color:#6dff95}
+.scene{height:270px;width:100%;display:block;background:radial-gradient(#123d20,#020805);border-radius:8px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;justify-content:center}
+.graph{height:300px}
+.leds{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.red{color:#ff5656;border-color:#ff4545}
+.green{color:#50ff85;border-color:#50ff85}
+.yellow{color:#ffe45b;border-color:#ffe45b}
+.log{height:130px;overflow:auto;background:#010603;padding:10px;border:1px solid #176d35;border-radius:8px;font-size:12px}
+.status{font-size:12px;color:#9dffb4}
+@media(max-width:750px){.panels{grid-template-columns:1fr}.scene{height:280px}header{gap:10px}}
+</style>
+</head>
+<body>
+<header>
+ <div>
+  <h1>HX RADAR SYSTEM 3D</h1>
+  <div class="status">ADVANCED AEROSPACE MONITORING SYSTEM</div>
+ </div>
+ <div>
+  <select id="baud">
+   <option>9600</option><option>19200</option>
+   <option>38400</option><option>57600</option>
+   <option>115200</option>
+  </select>
+  <button onclick="connect()">CONNECT</button>
+  <button onclick="disconnect()">DISCONNECT</button>
+  <div id="connection" class="status">DISCONNECTED</div>
+ </div>
+</header>
+<main>
+ <section class="panels">
+  <div class="panel">
+   <h2>EARTH & ORBITING SATELLITE</h2>
+   <canvas class="scene" id="earth"></canvas>
+   <div class="controls">
+    <button onclick="direction('left')">LEFT</button>
+    <button onclick="direction('centre')">CENTRE</button>
+    <button onclick="direction('right')">RIGHT</button>
+   </div>
+  </div>
+  <div class="panel">
+   <h2>3D RADAR SCANNER</h2>
+   <canvas class="scene" id="radar"></canvas>
+   <div class="status" id="radarStatus">RADAR STANDBY</div>
+  </div>
+  <div class="panel">
+   <h2>3D FIGHTER AIRCRAFT</h2>
+   <canvas class="scene" id="jet"></canvas>
+   <div class="controls">
+    <button onclick="jetMove('left')">LEFT</button>
+    <button onclick="jetMove('centre')">CENTRE</button>
+    <button onclick="jetMove('right')">RIGHT</button>
+    <button onclick="zoom(1)">ZOOM IN</button>
+    <button onclick="zoom(-1)">ZOOM OUT</button>
+   </div>
+  </div>
+ </section>
+
+ <section class="panel" style="margin-top:12px">
+  <h2>TARGET DETECTION ANALYTICS</h2>
+  <div class="graph"><canvas id="chart"></canvas></div>
+  <div class="status">Graph data: awaiting live sensor readings</div>
+ </section>
+
+ <section class="panel" style="margin-top:12px">
+  <h2>HARDWARE CONTROL PANEL</h2>
+  <div class="leds">
+   <button class="red" onclick="command('RED_ON')">RED LED ON</button>
+   <button class="green" onclick="command('GREEN_ON')">GREEN LED ON</button>
+   <button class="yellow" onclick="command('YELLOW_ON')">YELLOW LED ON</button>
+   <button class="red" onclick="command('RED_OFF')">RED LED OFF</button>
+   <button class="green" onclick="command('GREEN_OFF')">GREEN LED OFF</button>
+   <button class="yellow" onclick="command('YELLOW_OFF')">YELLOW LED OFF</button>
+  </div>
+  <div class="controls">
+   <button onclick="command('BUZZER_ON')">BUZZER ON</button>
+   <button onclick="command('BUZZER_OFF')">BUZZER OFF</button>
+   <button onclick="command('LEFT')">LEFT</button>
+   <button onclick="command('CENTRE')">CENTRE</button>
+   <button onclick="command('RIGHT')">RIGHT</button>
+   <button onclick="command('AUTO')">AUTO SCAN</button>
+   <button onclick="command('MANUAL')">MANUAL MODE</button>
+   <button onclick="command('STOP')">STOP</button>
+  </div>
+ </section>
+
+ <section class="panel" style="margin-top:12px">
+  <h2>LAST COMMAND LOG</h2>
+  <div id="log" class="log">HX RADAR SYSTEM 3D initialized.</div>
+ </section>
+</main>
+<script>
+function log(message){
+ const box=document.getElementById('log');
+ box.innerHTML+=`<div>${new Date().toLocaleTimeString()} — ${message}</div>`;
+ box.scrollTop=box.scrollHeight;
+}
+let serial=null,writer=null;
+async function connect(){
+ if(!('serial' in navigator)){
+  log('Web Serial unavailable in this browser. Desktop serial bridge required.');
+  return;
+ }
+ try{
+  serial=await navigator.serial.requestPort();
+  await serial.open({baudRate:Number(document.getElementById('baud').value)});
+  writer=serial.writable.getWriter();
+  document.getElementById('connection').textContent='CONNECTED';
+  log('Serial connection opened.');
+ }catch(e){log('Connection error: '+e.message);}
+}
+async function disconnect(){
+ try{
+  if(writer){writer.releaseLock();writer=null;}
+  if(serial){await serial.close();serial=null;}
+  document.getElementById('connection').textContent='DISCONNECTED';
+  log('Disconnected.');
+ }catch(e){log(e.message);}
+}
+async function command(cmd){
+ log('Command: '+cmd);
+ if(writer){
+  try{await writer.write(new TextEncoder().encode(cmd+'\n'));}
+  catch(e){log('Send error: '+e.message);}
+ }else log('Hardware command queued in log only; no connection.');
+}
+function direction(d){
+ earthTarget=d==='left'?-1:d==='right'?1:0;
+ log('Earth view: '+d);
+}
+function jetMove(d){
+ jetTarget=d==='left'?-1:d==='right'?1:0;
+ log('Aircraft movement: '+d);
+}
+let zoomLevel=1;
+function zoom(n){zoomLevel=Math.max(.6,Math.min(1.8,zoomLevel+n*.12));}
+
+const chart=new Chart(document.getElementById('chart'),{
+ type:'line',
+ data:{labels:[],datasets:[
+ {label:'Distance',data:[],borderColor:'#43ff79',tension:.3},
+ {label:'Angle',data:[],borderColor:'#42cfff',tension:.3}
+ ]},
+ options:{responsive:true,maintainAspectRatio:false,
+ animation:false,scales:{x:{ticks:{color:'#aaffbb'}},
+ y:{ticks:{color:'#aaffbb'}}},
+ plugins:{legend:{labels:{color:'#aaffbb'}}}}
+});
+function addReading(distance,angle){
+ const t=new Date().toLocaleTimeString();
+ chart.data.labels.push(t);
+ chart.data.datasets[0].data.push(distance);
+ chart.data.datasets[1].data.push(angle);
+ if(chart.data.labels.length>30){
+  chart.data.labels.shift();
+  chart.data.datasets.forEach(s=>s.data.shift());
+ }
+ chart.update();
+}
+</script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+function createScene(id){
+ const canvas=document.getElementById(id);
+ const scene=new THREE.Scene();
+ const camera=new THREE.PerspectiveCamera(45,1,.1,100);
+ camera.position.set(0,0,6);
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ scene.add(new THREE.AmbientLight(0xffffff,1.8));
+ const light=new THREE.DirectionalLight(0xffffff,3);
+ light.position.set(4,5,6);scene.add(light);
+ function resize(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+ }
+ new ResizeObserver(resize).observe(canvas);resize();
+ return {scene,camera,renderer};
+}
+
+const earthView=createScene('earth');
+const globe=new THREE.Mesh(
+ new THREE.SphereGeometry(1.35,64,64),
+ new THREE.MeshStandardMaterial({color:0x2585aa,roughness:.8,metalness:.05})
+);
+earthView.scene.add(globe);
+const atmosphere=new THREE.Mesh(
+ new THREE.SphereGeometry(1.4,48,48),
+ new THREE.MeshBasicMaterial({color:0x32ff8a,transparent:true,opacity:.10,side:THREE.BackSide})
+);
+earthView.scene.add(atmosphere);
+const satellite=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(.25,.18,.35),new THREE.MeshStandardMaterial({color:0xc4cbd0,metalness:.8,roughness:.3}));
+satellite.add(body);
+for(const side of [-1,1]){
+ const panel=new THREE.Mesh(new THREE.BoxGeometry(.8,.025,.32),new THREE.MeshStandardMaterial({color:0x174fbd,metalness:.5}));
+ panel.position.x=side*.52;satellite.add(panel);
+}
+earthView.scene.add(satellite);
+let earthTarget=0;
+let earthAngle=0;
+
+const radarView=createScene('radar');
+const radarGroup=new THREE.Group();
+radarView.scene.add(radarGroup);
+for(let r=0.45;r<=1.65;r+=.4){
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.012,8,100),new THREE.MeshBasicMaterial({color:0x32ff75}));
+ radarGroup.add(ring);
+}
+const beam=new THREE.Mesh(
+ new THREE.CircleGeometry(1.62,40,0,.35),
+ new THREE.MeshBasicMaterial({color:0x38ff7c,transparent:true,opacity:.2,side:THREE.DoubleSide})
+);
+beam.position.z=.02;radarGroup.add(beam);
+const radarBase=new THREE.Mesh(new THREE.CircleGeometry(1.65,64),new THREE.MeshBasicMaterial({color:0x061b10,transparent:true,opacity:.65}));
+radarBase.position.z=-.03;radarGroup.add(radarBase);
+radarGroup.rotation.x=0;
+for(let i=0;i<8;i++){
+ const dot=new THREE.Mesh(new THREE.SphereGeometry(.045,12,12),new THREE.MeshBasicMaterial({color:0x7dff9e}));
+ const a=i*.8;dot.position.set(Math.cos(a)*(0.5+i%3*.35),Math.sin(a)*(0.5+i%3*.35),.06);radarGroup.add(dot);
+}
+
+const jetView=createScene('jet');
+const jet=new THREE.Group();
+const silver=new THREE.MeshStandardMaterial({color:0x9ca9b4,metalness:.8,roughness:.3});
+const dark=new THREE.MeshStandardMaterial({color:0x263b49,metalness:.6,roughness:.4});
+const fuselage=new THREE.Mesh(new THREE.ConeGeometry(.32,2.6,8),silver);
+fuselage.rotation.x=-Math.PI/2;
+jet.add(fuselage);
+const wings=new THREE.Mesh(new THREE.BoxGeometry(2.5,.07,.75),dark);
+wings.position.z=.1;jet.add(wings);
+const tail=new THREE.Mesh(new THREE.BoxGeometry(.95,.06,.35),silver);
+tail.position.z=.95;jet.add(tail);
+jet.rotation.x=.12;jetView.scene.add(jet);
+let jetTarget=0,jetAngle=0;
+
+function animate(){
+ requestAnimationFrame(animate);
+ earthAngle+=.002;
+ globe.rotation.y+=.0018;
+ atmosphere.rotation.y+=.0018;
+ earthTarget*=.985;
+ satellite.position.set(Math.cos(earthAngle)*2.05,Math.sin(earthAngle)*.85,.2);
+ satellite.rotation.y=-earthAngle;
+ satellite.rotation.z=earthAngle*.6;
+ globe.rotation.y+=earthTarget*.003;
+ jetTarget*=.985;
+ jetAngle+=.008;
+ jet.rotation.y+=.006+jetTarget*.006;
+ jet.rotation.z=Math.sin(jetAngle)*.12+jetTarget*.18;
+ jet.rotation.x=.12+jetTarget*.12;
+ jet.scale.setScalar(zoomLevel);
+ beam.rotation.z-=.025;
+ earthView.renderer.render(earthView.scene,earthView.camera);
+ radarView.renderer.render(radarView.scene,radarView.camera);
+ jetView.renderer.render(jetView.scene,jetView.camera);
+}
+animate();
+log('3D rendering initialized.');
+</script>
+</body>
+  </html>
+  
